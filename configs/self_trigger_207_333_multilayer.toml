@@ -1,0 +1,79 @@
+name = "Self Trigger Tests"
+base_directory = "/home/etl/TEST_BEAM_DATA_LOADING_DOCK/Self_Trigger/"
+final_archive_directory = "/media/etl/Storage/Self_Trigger/"
+
+[run_config]
+    comment = "testing telescope"
+    num_runs = 2
+    beam_energy = 120 # GeV
+
+[telescope_config]
+    kcu_ip_address = "192.168.0.10"
+    kcu_firmware_version = "abc123"
+    l1a_delay = 37 # units ns??
+    daq_stream_mode = "event_cnt"
+    daq_ext_l1a = false
+    daq_n_events = 10000
+
+    [[telescope_config.service_hybrids]]
+        telescope_layer = 'third'
+        readout_board_name = "RBF2_333"
+        readout_board_version = "RBF"
+        readout_board_config = "modulev2"
+        rb = 2
+        bias_voltage = 200
+
+        HV_channel = 3
+        HV_log_path = "/home/etl/CAENGECO2020.log"
+        external_vref = true
+
+        [[telescope_config.service_hybrids.modules]]
+            name = "333"
+            id = 333
+            slot = 2
+            offset = {1=20}
+            power_mode = {1="low"}
+            reuse_thresholds = {1=false}
+
+
+    [[telescope_config.service_hybrids]]
+        telescope_layer = 'second'
+        readout_board_name = "RBF2_19"
+        readout_board_version = "RBF"
+        readout_board_config = "modulev2"
+        rb = 1
+        bias_voltage = 200
+
+        HV_channel = 2
+        HV_log_path = "/home/etl/CAENGECO2020.log"
+        external_vref = true
+        
+        [[telescope_config.service_hybrids.modules]]
+            name = "40019"
+            id = 19
+            slot = 2
+            offset = {3=20}
+            power_mode = {3="high"}
+            reuse_thresholds = {3=false}
+
+    [[telescope_config.service_hybrids]]
+        telescope_layer = 'first'
+        readout_board_name = "RBF14_20"
+        readout_board_version = "RBF"
+        readout_board_config = "modulev2"
+        self_triggering = true
+        rb = 0
+        bias_voltage = 200
+
+        HV_channel = 1
+        HV_log_path = "/home/etl/CAENGECO2020.log"
+        external_vref = true
+        
+        [[telescope_config.service_hybrids.modules]]
+            name = "40020"
+            id = 20
+            slot = 2
+            offset = {3=20}
+            power_mode = {3="high"}
+            reuse_thresholds = {3=false}
+            # /home/etl/TEST_BEAM_DATA_LOADING_DOCK/Self_Trigger/run_logs/runs_130838_130839.json

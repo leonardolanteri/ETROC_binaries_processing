@@ -1,0 +1,59 @@
+[test_beam]
+    name = "DESY March 2025"
+    project_directory = "/home/etl/Test_Stand/ETL_TestingDAQ/"
+    beam_energy = 120 # GeV
+
+[run_config]
+    comment = "Temperature -20C at new trigger threshold"
+    num_runs = 3
+    run_log_directory = "/home/etl/Test_Stand/ETL_TestingDAQ/Test_Beam_Data/DebugTB/run_logs"
+
+[telescope_config]
+    kcu_ip_address = "192.168.0.10"
+    kcu_firmware_version = "abc123"
+    l1a_delay = 14 # units ns??
+    etroc_binary_data_directory = "/home/etl/Test_Stand/ETL_TestingDAQ/Test_Beam_Data/DebugTB/etroc_binaries"
+
+    [[telescope_config.service_hybrids]]
+        telescope_layer = 'first'
+        readout_board_name = "RBF3"
+        readout_board_version = "RBF"
+        readout_board_config = "modulev2"
+        rb = 0
+        module_select = [[], [209], []]
+        bias_voltage = 0
+        offset = 0
+        power_mode = "high"
+
+        HV_channel = 0
+        HV_log_path = "/home/etl/CAENGECO2020.log"
+
+[oscilloscope]
+    name = "Teledyne LeCroy Waverunner 8104"
+    ip_address = "192.168.1.6"
+    binary_data_directory = "/home/etl/Test_Stand/daq/LecroyMount"
+    sample_rate = [20, "GS/s"]
+    horizontal_window = [25, "NS"]
+    segment_display = "Overlay"
+    sample_mode = "Sequence"
+    number_of_segments = 5000
+
+    [oscilloscope.channels.2]
+        for = "MCP"
+        coupling = 'D50'
+        vertical_axis = { min=-600, max=200, units="MV" }
+        trigger = {mode="NORM", condition="EDGE", slope="NEG", level=-0.2, units="V"}
+
+    [oscilloscope.channels.3]
+        for = "Clock"
+        coupling = 'D50'
+        vertical_axis =  { min=-1, max=2, units="V" }
+
+    [oscilloscope.auxout]
+        mode = "TriggerOut"
+        pulse_width = [400, "NS"]
+        amplitude = [1, "V"]
+
+[watchdog]
+    final_archive_directory = "/media/etl/Storage/DESY_April_2025/"
+    monitor_directory = "/home/etl/Test_Stand/ETL_TestingDAQ/Test_Beam_Data/DebugTB/plots"

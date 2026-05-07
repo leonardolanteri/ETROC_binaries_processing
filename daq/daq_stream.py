@@ -1,0 +1,377 @@
+#!/usr/bin/env python3
+import struct
+import os
+import uhal
+import argparse
+import time
+import sys
+from tqdm import tqdm
+# This is very important, sometimes the python path gets confused
+for py_path in sys.path:
+    if "module_test_sw" in py_path and "ETL_TestingDAQ" not in py_path:
+        print("COME ON MAN!!! the wrong module_test_sw was in there! Removed it for you :P")
+        sys.path.remove("/home/etl/Test_Stand/module_test_sw")
+from module_test_sw.tamalero.utils import get_kcu
+from yaml import load, dump
+
+class MultiThread:
+    """
+    THIS DOES NOT ACTUALLY CREATE MULTI THREADS
+
+    Multiple threads are made when stream_daq_multi is called in a loop...
+    """
+    def __init__(self, fun, args):
+        self._running = True
+        self.fun = fun
+        self.args = args
+
+    def terminate(self):
+        self._running = False
+
+    def run(self, sleep=60):
+        while self._running and True:
+            self.fun()
+            time.sleep(sleep)
+
+    def run_limited(self, iterations=1):
+        for it in range(iterations):
+            self.fun(**self.args)
+        self._running = False
+
+def stream_daq_multi(fun, args):
+    from threading import Thread
+    mon = MultiThread(fun, args)
+    t = Thread(target = mon.run_limited, args=(1,))
+    t.start()
+    mon.thread = t
+    return mon
+
+def get_kcu_flag(lock_path: str):
+    """Lock path is the path to the file that prevents the daq from streaming"""
+    # NOTE where to put the locks?
+    with open(lock_path) as f:
+        res = f.read()
+    return res.rstrip()
+
+def write_run_done(log_path:str, run=0):
+    with open(log_path, 'a') as f:
+        f.write(f'{run}\n')
+    return run
+
+def write_rb_is_ready(path:str):
+    with open(path, 'w') as f:
+        f.write("True")
+
+def get_occupancy(hw, rb):
+    try:
+        occupancy = hw.getNode(f"READOUT_BOARD_{rb}.RX_FIFO_OCCUPANCY").read()
+        hw.dispatch()
+        occ = occupancy.value()
+    except uhal._core.exception:
+        print("uhal UPDP error when trying to get occupancy. Returning 0.")
+        occ = 0
+    return occ * 4  # not sure where the factor of 4 comes from, but it's needed
+
+def read_events(kcu, rb: int):
+    try:
+        evs = kcu.read_node(f'READOUT_BOARD_{rb}.EVENT_CNT').value()
+        #print(f"Read {evs} events.")
+        return evs
+    except uhal._core.NonValidatedMemory as e:
+        print(f"got uhal memory error when trying to read event cnt for daq: {e} ")
+        return 0
+
+def stream_daq(binary_dir:str="./", daq_static_dir:str="",kcu=None, rb=0, l1a_rate=0, run_time=10, n_events=10000, superblock=100, block=128, run=1, ext_l1a=False, lock=None, verbose=False):
+    uhal.disableLogging()
+    hw = kcu.hw
+    rate_setting = l1a_rate / 25E-9 / (0xffffffff) * 10000
+
+    print(f"Start data taking with rb {rb}")
+    print(f"Clearing fifo")
+    # reset fifo
+    hw.getClient().write(hw.getNode(f"READOUT_BOARD_{rb}.FIFO_RESET").getAddress(), 0x1)
+    hw.dispatch()
+    kcu.write_node("SYSTEM.L1A_PULSE", 2)
+    time.sleep(0.05)
+    hw.getClient().write(hw.getNode(f"READOUT_BOARD_{rb}.FIFO_RESET").getAddress(), 0x1)
+    hw.dispatch()
+    print(f"Clearing event counter")
+    kcu.write_node(f"READOUT_BOARD_{rb}.EVENT_CNT_RESET", 0x1)
+    time.sleep(0.05)
+    kcu.write_node(f"READOUT_BOARD_{rb}.EVENT_CNT_RESET", 0x0)
+
+    # set l1a rate
+    hw.getNode("SYSTEM.L1A_RATE").write(int(rate_setting))
+    hw.dispatch()
+
+    time.sleep(0.05)
+
+    if ext_l1a:
+        # enable external trigger
+        hw.getNode("SYSTEM.EN_EXT_TRIGGER").write(0x1)
+        hw.dispatch()
+
+    log = {}
+    start = time.time()
+    log['start_time'] = start
+    len_data = 0
+    data = []
+    occupancy = 0
+    f_out = os.path.join(binary_dir, f"output_run_{run}_rb{rb}.dat")
+    log_out = os.path.join(binary_dir, f"log_run_{run}_rb{rb}.yaml")
+    #f_out = f"output/output_rb_{rb}_run_{run}_time_{start}.dat"  # USED TO BE THIS, keeping for reference and debugging
+    occupancy_block = []
+    reads = []
+    with open(f_out, mode="wb") as f:
+        if lock == "event_cnt":
+            with tqdm(total=n_events, desc=f"RB{rb} Events", unit="events", position=rb, leave=True) as pbar:
+                while read_events(kcu, rb) < n_events:
+                    current_events = read_events(kcu, rb)
+                    pbar.n = current_events
+                    pbar.refresh()
+                    
+                    num_blocks_to_read = 0
+                    occupancy = get_occupancy(hw, rb)
+                    num_blocks_to_read = occupancy // block
+                    occupancy_block.append(num_blocks_to_read)
+
+                    # read the blocks
+                    if (num_blocks_to_read)>0:
+                        try:
+                            for x in range(num_blocks_to_read):
+                                reads += [hw.getNode(f"DAQ_RB{rb}").readBlock(block)]
+                                hw.dispatch()  # NOTE this is necessary
+                        except Exception as e:
+                            print("hayden fix this")
+                    #time.sleep(0.05)
+        elif lock is not None:
+            # External lock file based DAQ
+            iteration = 0
+            Running = get_kcu_flag(lock_path=lock)
+            while (Running.lower() == "false" or Running.lower() == "stop"):
+                if iteration == 0:
+                    write_rb_is_ready(daq_static_dir+f"/is_rb_{rb}_ready.txt")
+                    print(f"Waiting for the start command for {rb=}")
+                Running = get_kcu_flag(lock_path=lock)
+                iteration += 1
+
+            print("Start data taking")
+            print(f"{rb=}: waiting for {lock=} to be true")
+            Running = get_kcu_flag(lock_path=lock)
+            while (Running.lower() != "false" and Running.lower() != "stop"):
+                Running = get_kcu_flag(lock_path=lock)
+                num_blocks_to_read = 0
+                occupancy = get_occupancy(hw, rb)
+                num_blocks_to_read = occupancy // block
+                occupancy_block.append(num_blocks_to_read)
+
+                # read the blocks
+                if (num_blocks_to_read)>0:
+                    try:
+                        for x in range(num_blocks_to_read):
+                            reads += [hw.getNode(f"DAQ_RB{rb}").readBlock(block)]
+                            hw.dispatch()  # NOTE this is necessary
+                    except uhal._core.exception:
+                        print("uhal UDP error in reading FIFO")
+        else:
+            while (start + run_time > time.time()):
+                # Time based DAQ
+                # We read the data into memory (small)
+                # and write to disk once we're done
+                num_blocks_to_read = 0
+                occupancy = get_occupancy(hw, rb)
+                num_blocks_to_read = occupancy // block
+                occupancy_block.append(num_blocks_to_read)
+
+                # read the blocks
+                if (num_blocks_to_read)>0:
+                    #if num_blocks_to_read>1 and verbose:
+                    #    print(occupancy, num_blocks_to_read)
+                    try:
+                        for x in range(num_blocks_to_read):
+                            reads += [hw.getNode(f"DAQ_RB{rb}").readBlock(block)]
+                            hw.dispatch()  # NOTE this is necessary
+                    except uhal._core.exception:
+                        print("uhal UDP error in reading FIFO")
+
+        print(f"{rb=}: Lock file FINISHING DAQ STREAM, SHOULD BE NO TRIGGERS NOW, grabbing last events from FIFO.") 
+        print(f"{rb=}: Resetting L1A rate back to 0")
+
+        hw.getNode("SYSTEM.L1A_RATE").write(0)
+        hw.dispatch()
+        print(f"Done with data taking with rb {rb}")
+
+        # make sure if self triggering was on it is off on all rbs
+        for _rb in range(5):
+            kcu.write_node(f"READOUT_BOARD_{_rb}.TRIG_ENABLE", 0)
+        time.sleep(4)
+
+        # Read data that might still be in the FIFO
+        occupancy = get_occupancy(hw, rb)
+        print(f"Occupancy before last read: {occupancy}")
+        num_blocks_to_read = occupancy // block
+        remainder = occupancy % block
+        if (num_blocks_to_read)>0:
+            for x in range(num_blocks_to_read):
+                reads += [hw.getNode(f"DAQ_RB{rb}").readBlock(block)]
+                hw.dispatch()
+            reads += [hw.getNode(f"DAQ_RB{rb}").readBlock(remainder)]
+        else:
+            reads += [hw.getNode(f"DAQ_RB{rb}").readBlock(occupancy)]
+
+        hw.dispatch()
+        for i, read in enumerate(reads):
+            data+= read.value()
+
+        len_data += len(data)
+        # The two prints below can be useful to check if we miss the first or last event
+        # when we convert in the following steps
+        #print(data[:10])
+        #print(data[-10:])
+
+        # The FIFO should be empty by now, but we do check another time
+        occupancy = get_occupancy(hw, rb)
+        while occupancy>0:
+            print(f"Found stuff in FIFO for {rb=}. This should not have happened! Trigger should have stopped by now.")
+            num_blocks_to_read = occupancy // block
+            last_block = occupancy % block
+            if (num_blocks_to_read or last_block):
+                reads = []
+                for x in range(num_blocks_to_read):
+                    reads += [hw.getNode(f"DAQ_RB{rb}").readBlock(block)]
+                    hw.dispatch()
+                reads += [hw.getNode(f"DAQ_RB{rb}").readBlock(last_block)]
+                hw.dispatch()
+                for read in reads:
+                    data += read.value()
+            occupancy = get_occupancy(hw, rb)
+
+        len_data += len(data)
+
+        # Get some stats
+        timediff = time.time() - start
+        speed = 32*len_data  / timediff / 1E6
+        occupancy = hw.getNode(f"READOUT_BOARD_{rb}.RX_FIFO_OCCUPANCY").read()
+        lost = hw.getNode(f"READOUT_BOARD_{rb}.RX_FIFO_LOST_WORD_CNT").read()
+        rate = hw.getNode(f"READOUT_BOARD_{rb}.PACKET_RX_RATE").read()
+        l1a_rate_cnt = hw.getNode("SYSTEM.L1A_RATE_CNT").read()
+        hw.dispatch()
+
+        nevents = kcu.read_node(f"READOUT_BOARD_{rb}.EVENT_CNT").value()
+
+        l1a_rate = l1a_rate_cnt.value()/1000.0
+        occ = occupancy.value()
+        lost_events = lost.value()
+        rate_log = rate.value()
+        print("L1A rate = %f kHz" % (l1a_rate))
+        print("Occupancy = %d words" % occ)
+        print("Number of events = %d"%nevents)
+        print("Lost events = %d events" % lost_events)
+        print("Packet rate = %d Hz" % rate_log)
+        print("Speed = %f Mbps" % speed)
+
+        # Actually write to disk
+        f.write(struct.pack('<{}I'.format(len(data)), *data))
+
+    hw.getClient().write(hw.getNode(f"READOUT_BOARD_{rb}.FIFO_RESET").getAddress(), 0x1)
+    hw.dispatch()
+
+    if ext_l1a:
+        # disable external trigger again
+        hw.getNode("SYSTEM.EN_EXT_TRIGGER").write(0x0)
+        hw.dispatch()
+
+    log['l1a_rate'] = l1a_rate
+    log['occupancy'] = occ
+    log['nevents'] = nevents
+    log['lost_events'] = lost_events
+    log['rate'] = rate_log
+    log['speed'] = speed
+    log['stop_time'] = time.time()
+
+    with open(log_out, 'w') as f:
+        dump(log, f)
+
+    print(f"Data stored in {f_out}\n")
+    write_run_done(daq_static_dir+"/daq_log.txt",run=run)
+
+    return f_out
+
+if __name__ == '__main__':
+    argParser = argparse.ArgumentParser(description = "Argument parser")
+    argParser.add_argument('--kcu', action='store', default='192.168.0.10', help="KCU address")
+    argParser.add_argument('--rb', action='store', default=0, help="RB numbers (default 0)")
+    argParser.add_argument('--l1a_rate', action='store', default=0, type=int, help="L1A rate in Hz")
+    argParser.add_argument('--ext_l1a', action='store_true', help="Enable external trigger input")
+    argParser.add_argument('--run_time', action='store', default=10, type=int, help="Time in [s] to take data")
+    argParser.add_argument('--n_events', action='store', default=10_000, type=int, help="N events")
+    argParser.add_argument('--lock', action='store', default=None, help="Lock file for the scope acquisition status (relative or absolute path)")
+    argParser.add_argument('--run', action='store', default=1, type=int, help="Run number")
+    argParser.add_argument('--binary_dir', action='store', type=str, help="The directory for where to store the binaries.")
+    argParser.add_argument('--daq_static_dir', action='store', type=str, help="The dir for daq where all the static log and status text files live.")
+
+    args = argParser.parse_args()
+
+    start_time = time.time()
+
+    kcu = get_kcu(args.kcu)
+
+    rbs = [int(x) for x in args.rb.split(',')]
+    if len(rbs) > 3:
+        raise ValueError("Code currently does not support more than 3 readout boards")
+
+    # scanning the RBs can cause problems with the trigger link, not exactly sure why.
+    # therefore, it's safer to just give a list of RBs that are connected
+    #rb = int(args.rb)
+    #rbs = []
+    #for i in range(5):
+    #    # we can at most connect 5 RBs
+    #    try:
+    #        rbs.append(ReadoutBoard(i, kcu=kcu, config='modulev0b', verbose=False))
+    #        print(f"Added RB #{i}")
+    #    except:
+    #        pass
+
+    #if len(rbs) == 0:
+    #    print (f"No RB connect to {args.kcu}. Exiting.")
+    #    exit()
+
+    #print(f"Resetting global event counter of RB #{rb}")
+    #kcu.write_node(f"READOUT_BOARD_{rb}.EVENT_CNT_RESET", 0x1)
+
+    print(f"Preparing DAQ streams.\n ...")
+
+    streams = []
+    for rb in rbs:
+        print("Starting multithreading streams.")
+        streams.append(
+            stream_daq_multi(
+                stream_daq,
+                {
+                    'binary_dir': args.binary_dir,
+                    'daq_static_dir': args.daq_static_dir,
+                    'kcu':kcu,
+                    'rb':rb,
+                    'l1a_rate':args.l1a_rate,
+                    'run_time':args.run_time,
+                    'run':args.run,
+                    'ext_l1a':args.ext_l1a,
+                    'lock': args.lock,
+                    'verbose': True,
+                    'n_events': args.n_events
+                },
+            )
+        )
+
+    init_time = time.time()
+    print(f"Init of ETROC DAQ took {round(init_time-start_time, 1)}s")
+    print("Taking data now")
+    #while any([stream._running for stream in streams]):
+    while any([stream.thread.is_alive() for stream in streams]):
+       # stream_0._running or stream_1._running:
+        time.sleep(1)
+
+    print("Done with all streams")
+
+    print(f"Run {args.run} has ended.")
+    ## NOTE this would be the place to also dump the ETROC configs

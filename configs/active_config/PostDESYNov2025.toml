@@ -1,0 +1,123 @@
+name = "Post DESY November 2025"
+base_directory = "/home/etl/TEST_BEAM_DATA_LOADING_DOCK/POSTDesyNovember2025/"
+final_archive_directory = "/media/etl/Storage/POSTDesyNovember2025/"
+
+[run_config]
+    comment = "Fermilab Module 333"
+    num_runs = 2
+    beam_energy = 0 # GeV
+
+[telescope_config]
+    kcu_ip_address = "192.168.0.10"
+    kcu_firmware_version = "v3.2.4"
+    l1a_delay = 34 # units ns??
+    daq_stream_mode = "event_cnt"
+    daq_ext_l1a = false
+    daq_n_events = 8000
+
+    [[telescope_config.service_hybrids]]
+        telescope_layer = 'first'
+        readout_board_name = "RBF14"
+        readout_board_version = "RBF+PB"
+        readout_board_config = "modulev2"
+        rb = 0
+        bias_voltage = 150
+        self_triggering = true
+
+        HV_channel = 0
+        HV_log_path = "/home/etl/CAENGECO2020.log"
+        external_vref = true
+        
+        [[telescope_config.service_hybrids.modules]]
+            name = "MP40020"
+            id = 20
+            slot = 2
+            offset = {3=20}
+            power_mode = {3="high"}
+            reuse_thresholds = {3=false}
+
+    # [[telescope_config.service_hybrids]]
+    #     telescope_layer = 'first'
+    #     readout_board_name = "RBF2"
+    #     readout_board_version = "RBF"
+    #     readout_board_config = "modulev2"
+    #     rb = 0
+    #     bias_voltage = 150
+    #     self_triggering = true
+
+    #     HV_channel = 0
+    #     HV_log_path = "/home/etl/CAENGECO2020.log"
+    #     external_vref = true
+        
+    #     [[telescope_config.service_hybrids.modules]]
+    #        name = "MP40019"
+    #        id = 19
+    #        slot = 2
+    #        offset = {3=20}
+    #        power_mode = {3="high"}
+    #        reuse_thresholds = {3=false}
+
+#    [[telescope_config.service_hybrids]]
+#        telescope_layer = 'third'
+#        readout_board_name = "RBF11"
+#        readout_board_version = "RBF"
+#        readout_board_config = "modulev2"
+#        rb = 2
+#        bias_voltage = 220
+
+#        HV_channel = 2
+#        HV_log_path = "/home/etl/CAENGECO2020.log"
+#        external_vref = true
+       
+#        [[telescope_config.service_hybrids.modules]]
+#           name = "444"
+#            id = 444
+#            slot = 2
+#            offset = {0=20, 1=20, 2=20, 3=20}
+#            power_mode = {0="high", 1="high", 2="high", 3="high"}
+#            reuse_thresholds = {0=false, 1=false, 2=false, 3=false}
+
+#    [[telescope_config.service_hybrids]]
+#        telescope_layer = 'first'
+#        readout_board_name = "RBF5"
+#        readout_board_version = "RBF"
+#        readout_board_config = "modulev2"
+#        rb = 0
+#        bias_voltage = 150
+#        self_triggering = true
+#        HV_channel = 1
+#        HV_log_path = "/home/etl/CAENGECO2020.log"
+#        external_vref = true
+       
+#        [[telescope_config.service_hybrids.modules]]
+#           name = "333"
+#            id = 333
+#            slot = 2
+#            offset = {1=30}
+#            power_mode = {1="high"}
+#            reuse_thresholds = {1=false}
+
+[oscilloscope]
+    name = "Teledyne LeCroy Waverunner 8104"
+    ip_address = "192.168.1.6"
+    sample_rate = [20, "GS/s"]
+    horizontal_window = [25, "NS"]
+    segment_display = "Overlay"
+    sample_mode = "Sequence"
+    number_of_segments = 5000
+
+    [oscilloscope.channels.3]
+        for = "MCP"
+        coupling = 'D50'
+        vertical_axis = { min=-600, max=200, units="MV" }
+        trigger = {mode="NORM", condition="EDGE", slope="NEG", level=-300, units="MV", holdoff=0, holdoff_units="NS"}
+
+    [oscilloscope.channels.2]
+        for = "Clock"
+        coupling = 'D50'
+        vertical_axis =  { min=-1, max=2, units="V" }
+
+    [oscilloscope.auxout]
+        mode = "TriggerOut"
+        pulse_width = [400, "NS"]
+        amplitude = [1, "V"]

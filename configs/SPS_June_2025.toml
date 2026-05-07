@@ -1,0 +1,66 @@
+name = "SPS June 2025"
+base_directory = "/home/etl/TEST_BEAM_DATA_LOADING_DOCK/SPS_June_2025/"
+final_archive_directory = "/media/etl/Storage/SPS_June_2025/"
+
+[run_config]
+    comment = "testing telescope"
+    num_runs = 200
+    beam_energy = 120 # GeV
+
+[telescope_config]
+    kcu_ip_address = "192.168.0.10"
+    kcu_firmware_version = "abc123"
+    l1a_delay = 17 # units ns??
+   
+#     [[telescope_config.service_hybrids]]
+#        telescope_layer = 'second'
+#        readout_board_name = "RBF31"
+#        readout_board_version = "RBF+PB"
+#        readout_board_config = "modulev2"
+#        rb = 1
+#        module_select = [[], [], [209]]
+#        bias_voltage = 0
+#        offset = 20
+#        power_mode = "high"
+#
+#        HV_channel = 2
+#        HV_log_path = "/home/etl/CAENGECO2020.log"
+
+    [[telescope_config.service_hybrids]]
+        telescope_layer = 'first'
+        readout_board_name = "RBF30"
+        readout_board_version = "RBF"
+        readout_board_config = "modulev2"
+        rb = 0
+        module_select = [[], [], [207]]
+        bias_voltage = 0
+        offset = 20
+        power_mode = "high"
+ 
+        HV_channel = 3
+        HV_log_path = "/home/etl/CAENGECO2020.log"
+
+[oscilloscope]
+    name = "Teledyne LeCroy Waverunner 8104"
+    ip_address = "192.168.1.6"
+    sample_rate = [20, "GS/s"]
+    horizontal_window = [25, "NS"]
+    segment_display = "Overlay"
+    sample_mode = "Sequence"
+    number_of_segments = 5000
+
+    [oscilloscope.channels.2]
+        for = "MCP"
+        coupling = 'D50'
+        vertical_axis = { min=-600, max=200, units="MV" }
+        trigger = {mode="NORM", condition="EDGE", slope="NEG", level=-150, units="MV", holdoff=0, holdoff_units="MS"}
+
+    [oscilloscope.channels.3]
+        for = "Clock"
+        coupling = 'D50'
+        vertical_axis =  { min=-1, max=2, units="V" }
+
+    [oscilloscope.auxout]
+        mode = "TriggerOut"
+        pulse_width = [400, "NS"]
+        amplitude = [1, "V"]

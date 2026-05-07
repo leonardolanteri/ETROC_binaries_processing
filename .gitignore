@@ -1,0 +1,11 @@
+__pycache__
+Test_Beam_Data/
+local_setup.sh
+plots_n_debug_data/
+lpgbt_adc_calibrations.json
+*.png
+*.json
+scratches
+*.log
+one_off_scripts/test_root_files/
+results/

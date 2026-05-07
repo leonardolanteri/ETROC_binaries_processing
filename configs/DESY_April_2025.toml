@@ -1,0 +1,77 @@
+[test_beam]
+    name = "DESY April 2025"
+    project_directory = "/home/etl/Test_Stand/ETL_TestingDAQ/"
+    beam_energy = 5 # GeV
+
+[run_config]
+    comment = "Bias/offset scan for 207"
+    num_runs = 100
+    run_log_directory = "/home/etl/DESY_APRIL_TEST_BEAM/run_logs"
+
+[telescope_config]
+    kcu_ip_address = "192.168.0.10"
+    kcu_firmware_version = "abc123"
+    l1a_delay = 14 #25 #25 
+    offset = 20 # vth
+    power_mode = "high"
+    etroc_binary_data_directory = "/home/etl/DESY_APRIL_TEST_BEAM/etroc_binaries"
+
+    [[telescope_config.service_hybrids]]
+        telescope_layer = 'first'
+        readout_board_name = "RBF_PB"
+        rb = 0
+        readout_board_version = "RBF"
+        readout_board_config = "modulev2"
+        module_select = [[], [], [207]]
+        bias_voltage = 215 
+
+        #Optional
+        LV_psu = "Siglent SPD3303X_E"
+        HV_psu = "CAEN HV Power Supply"
+
+    #[[telescope_config.service_hybrids]]
+    #    telescope_layer = 'second'
+    #	readout_board_name = "RBF_PB"
+    #	rb = 1
+    #	readout_board_version = "RBF"
+    #	readout_board_config = "modulev2"
+    #	module_select = [[], [], [208]]
+    #	bias_voltage = 125 
+    #	#Optional
+    #	LV_psu = "PL3033QMV-P TTLC"
+    #	HV_psu = "CAEN HV Power Supply"
+
+[oscilloscope]
+    name = "Teledyne LeCroy Waverunner 8104"
+    ip_address = "10.12.163.6"
+    binary_data_directory = "/home/etl/Test_Stand/daq/LecroyMount"
+    sample_rate = [10, "GS/s"]
+    horizontal_window = [25, "NS"]
+    segment_display = "Overlay"
+    sample_mode = "Sequence"
+    number_of_segments = 5000
+
+    [oscilloscope.channels.2]
+        for = "Clock"
+        coupling = 'D50'
+        vertical_axis =  { min=-1, max=2, units="V" }
+
+    [oscilloscope.channels.3]
+        for = "MCP"
+        coupling = 'D50'
+        vertical_axis = { min=-600, max=200, units="MV" }
+        trigger = {mode="NORM", condition="EDGE", slope="NEG", level=-0.15, units="V"}
+
+[watchdog]
+    final_archive_directory = "/media/etl/Storage/DESY_April_2025/"
+    monitor_directory = "/home/etl/DESY_APRIL_TEST_BEAM/plots"
+
+# Power Supplies
+[[power_supplies]]
+    name = "CAEN HV Power Supply"
+    log_path = "/home/etl/CAENGECO2020.log"
+
+#Optional Definitions of the LV powersupplies
+[[power_supplies]]
+    name = "Siglent SPD3303X-E"
+    ip_address = "10.12.162.46"

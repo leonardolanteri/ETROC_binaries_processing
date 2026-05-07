@@ -1,0 +1,76 @@
+name = "Scope "
+base_directory = "/home/etl/TEST_BEAM_DATA_LOADING_DOCK/ScopeDAQTest/"
+final_archive_directory = "/media/etl/Storage/ScopeDAQTest/"
+
+[run_config]
+    comment = "testing scope daq"
+    num_runs = 5
+    beam_energy = 120 # GeV
+
+[telescope_config]
+    kcu_ip_address = "192.168.0.10"
+    kcu_firmware_version = "abc123"
+    l1a_delay = 14 # units ns??
+    daq_stream_mode = "lock"
+    daq_ext_l1a = true
+    # daq_n_events = 10000
+    
+    # [[telescope_config.service_hybrids]]
+    #    telescope_layer = 'second'
+    #    readout_board_name = "RBF31"
+    #    readout_board_version = "RBF+PB"
+    #    readout_board_config = "modulev2"
+    #    rb = 1
+    #    module_select = [[], [], [209]]
+    #    bias_voltage = 0
+    #    offset = 20
+    #    power_mode = "high"
+
+    #    HV_channel = 2
+    #    HV_log_path = "/home/etl/CAENGECO2020.log"
+
+    [[telescope_config.service_hybrids]]
+        telescope_layer = 'first'
+        # self_triggering = true
+        readout_board_name = "RBF30"
+        readout_board_version = "RBF"
+        readout_board_config = "modulev2"
+        rb = 0
+        bias_voltage = 0
+
+        HV_channel = 3
+        HV_log_path = "/home/etl/CAENGECO2020.log"
+        external_vref = true
+        
+        [[telescope_config.service_hybrids.modules]]
+            name = "207"
+            id = 207
+            slot = 2
+            offset = {1=20}
+            power_mode = {1="high"}
+            reuse_thresholds = {1=false}
+
+[oscilloscope]
+    name = "Teledyne LeCroy Waverunner 8104"
+    ip_address = "192.168.1.6"
+    sample_rate = [20, "GS/s"]
+    horizontal_window = [25, "NS"]
+    segment_display = "Overlay"
+    sample_mode = "Sequence"
+    number_of_segments = 5000
+
+    [oscilloscope.channels.2]
+        for = "MCP"
+        coupling = 'D50'
+        vertical_axis = { min=-500, max=50, units="MV" }
+        trigger = {mode="NORM", condition="EDGE", slope="NEG", level=-50, units="MV", holdoff=0, holdoff_units="MS"}
+
+    [oscilloscope.channels.3]
+        for = "Clock"
+        coupling = 'D50'
+        vertical_axis =  { min=-1, max=2, units="V" }
+
+    [oscilloscope.auxout]
+        mode = "TriggerOut"
+        pulse_width = [400, "NS"]
+        amplitude = [1, "V"]
